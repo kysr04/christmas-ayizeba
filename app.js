@@ -135,96 +135,19 @@
   }
 
   /* ========================================================================
-   * 2. 离线温暖八音盒 + 弦乐音频合成引擎（点击礼盒瞬间无感播放）
+   * 2. 专属 BGM 流式预加载播放引擎（assets/bgm.mp3，跨微信 / iOS / 安卓 / 桌面 100% 兼容）
    * ======================================================================== */
-  const FREQ = {
-    C3: 130.81, F3: 174.61, G3: 196.0, A3: 220.0,
-    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.0, A4: 440.0, B4: 493.88,
-    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.0, B5: 987.77,
-    C6: 1046.5, D6: 1174.66, E6: 1318.51
-  };
-
-  function buildMusicBoxWavUrl() {
-    const sr = 22050;
-    const beatSec = 0.58;
-    const score = [
-      ['G4', 'C3', 1.5], ['A4', null, 0.5], ['G4', null, 1.0], ['E4', 'G3', 3.0],
-      ['G4', 'C3', 1.5], ['A4', null, 0.5], ['G4', null, 1.0], ['E4', 'G3', 3.0],
-      ['D5', 'G3', 2.0], ['D5', null, 1.0], ['B4', 'G3', 3.0],
-      ['C5', 'C3', 2.0], ['C5', null, 1.0], ['G4', 'E4', 3.0],
-      ['A4', 'F3', 2.0], ['A4', null, 1.0], ['C5', 'A3', 1.5], ['B4', null, 0.5], ['A4', null, 1.0],
-      ['G4', 'C3', 1.5], ['A4', null, 0.5], ['G4', null, 1.0], ['E4', 'G3', 3.0],
-      ['A4', 'F3', 2.0], ['A4', null, 1.0], ['C5', 'A3', 1.5], ['B4', null, 0.5], ['A4', null, 1.0],
-      ['G4', 'C3', 1.5], ['A4', null, 0.5], ['G4', null, 1.0], ['E4', 'G3', 3.0],
-      ['D5', 'G3', 2.0], ['D5', null, 1.0], ['F5', 'G3', 1.5], ['D5', null, 0.5], ['B4', null, 1.0],
-      ['C5', 'C3', 3.0], ['E5', 'G3', 3.0],
-      ['C5', 'A3', 1.0], ['G4', null, 1.0], ['E4', 'C3', 1.0], ['G4', 'G3', 1.5], ['F4', null, 0.5], ['D4', null, 1.0],
-      ['C4', 'C3', 5.0], [null, null, 1.0]
-    ];
-
-    let totalBeats = 0;
-    for (let i = 0; i < score.length; i++) totalBeats += score[i][2];
-    const totalSamples = Math.floor((totalBeats * beatSec + 1.8) * sr);
-    const buf = new Float32Array(totalSamples);
-
-    let cb = 0;
-    for (let s = 0; s < score.length; s++) {
-      const [mel, pad, beats] = score[s];
-      const start = Math.floor(cb * beatSec * sr);
-      if (mel && FREQ[mel]) {
-        const f = FREQ[mel];
-        const len = Math.min(totalSamples - start, Math.floor(Math.min(2.5, beats * beatSec * 1.4) * sr));
-        for (let i = 0; i < len; i++) {
-          const t = i / sr;
-          const env = Math.min(1, t / 0.012) * Math.exp(-t * 2.2);
-          const sig =
-            Math.sin(2 * Math.PI * f * t) * 0.74 +
-            Math.sin(2 * Math.PI * f * 2 * t) * 0.18 * Math.exp(-t * 4.2) +
-            Math.sin(2 * Math.PI * f * 3 * t) * 0.06 * Math.exp(-t * 6.5);
-          buf[start + i] += sig * env * 0.25;
-        }
-      }
-      if (pad && FREQ[pad]) {
-        const fp = FREQ[pad];
-        const lenP = Math.min(totalSamples - start, Math.floor(Math.min(3.8, beats * beatSec * 1.5) * sr));
-        for (let i = 0; i < lenP; i++) {
-          const t = i / sr;
-          const envP = Math.min(1, t / 0.45) * Math.exp(-Math.max(0, t - 0.42) * 1.05);
-          const sigP = Math.sin(2 * Math.PI * fp * t) * 0.6 + Math.sin(2 * Math.PI * fp * 2.002 * t) * 0.22;
-          buf[start + i] += sigP * envP * 0.13;
-        }
-      }
-      cb += beats;
-    }
-
-    const d1 = Math.floor(0.31 * sr);
-    const d2 = Math.floor(0.49 * sr);
-    for (let i = d1; i < totalSamples; i++) {
-      buf[i] += buf[i - d1] * 0.24;
-      if (i >= d2) buf[i] += buf[i - d2] * 0.13;
-    }
-
-    const wav = new ArrayBuffer(44 + totalSamples * 2);
-    const v = new DataView(wav);
-    const str = (o, txt) => { for (let i = 0; i < txt.length; i++) v.setUint8(o + i, txt.charCodeAt(i)); };
-    str(0, 'RIFF'); v.setUint32(4, 36 + totalSamples * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
-    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    str(36, 'data'); v.setUint32(40, totalSamples * 2, true);
-    let off = 44;
-    for (let i = 0; i < totalSamples; i++) {
-      const x = Math.max(-0.96, Math.min(0.96, buf[i]));
-      v.setInt16(off, x < 0 ? x * 0x8000 : x * 0x7FFF, true);
-      off += 2;
-    }
-    return URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
-  }
+  const BGM_SRC = './assets/bgm.mp3?v=20261225h';
 
   class MusicEngine {
     constructor() {
-      this.ctx = null;
-      this.master = null;
-      this.bgm = null;
+      this.bgm = new Audio();
+      this.bgm.src = BGM_SRC;
+      this.bgm.loop = true;
+      this.bgm.preload = 'auto';
+      this.bgm.volume = 0.92;
+      this.bgm.setAttribute('playsinline', '');
+      this.bgm.setAttribute('webkit-playsinline', '');
       this.isPlaying = false;
       this.energy = 0;
     }
@@ -235,99 +158,51 @@
           navigator.audioSession.type = 'playback';
         }
       } catch {}
-      if (this.ctx) {
-        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-        return this.ctx;
-      }
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.86;
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 2600;
-      const delay = this.ctx.createDelay(1.0);
-      delay.delayTime.value = 0.30;
-      const fb = this.ctx.createGain();
-      fb.gain.value = 0.28;
-      this.master.connect(this.ctx.destination);
-      this.master.connect(delay);
-      delay.connect(lp);
-      lp.connect(fb);
-      fb.connect(delay);
-      lp.connect(this.ctx.destination);
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-      return this.ctx;
     }
 
-    chime(freq, dur = 1.6, vol = 0.16) {
-      const ctx = this.init();
-      if (!ctx || !freq) return;
-      const now = ctx.currentTime;
-      const o1 = ctx.createOscillator();
-      const o2 = ctx.createOscillator();
-      const g = ctx.createGain();
-      const g2 = ctx.createGain();
-      o1.type = 'sine'; o1.frequency.setValueAtTime(freq, now);
-      o2.type = 'triangle'; o2.frequency.setValueAtTime(freq * 2, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(vol, now + 0.014);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      g2.gain.setValueAtTime(0.0001, now);
-      g2.gain.exponentialRampToValueAtTime(vol * 0.22, now + 0.01);
-      g2.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.35);
-      o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(this.master);
-      o1.start(now); o2.start(now);
-      o1.stop(now + dur + 0.05); o2.stop(now + dur + 0.05);
-      this.energy = Math.min(1, this.energy + 0.45);
-    }
-
-    playSparkle(normY = 0.5) {
-      if (!this.ctx && !this.isPlaying) return;
-      const sets = [
-        ['C5', 'G5', 'C6'],
-        ['D5', 'A5', 'D6'],
-        ['E5', 'B5', 'E6'],
-        ['G5', 'C6', 'E6']
-      ];
-      const idx = Math.max(0, Math.min(sets.length - 1, Math.floor((1 - normY) * sets.length)));
-      sets[idx].forEach((n, i) => {
-        window.setTimeout(() => this.chime(FREQ[n], 1.65 - i * 0.12, 0.13 - i * 0.015), i * 64);
-      });
+    playSparkle() {
+      // 不叠加走调电子合成音破坏原曲听感，仅注入视觉心跳能量
+      this.energy = Math.min(1, this.energy + 0.32);
     }
 
     playGiftUnwrapSound() {
-      this.init();
-      ['C5', 'E5', 'G5', 'B5', 'C6', 'E6'].forEach((n, i) => {
-        window.setTimeout(() => this.chime(FREQ[n], 2.2, 0.14), i * 56);
-      });
+      this.energy = Math.min(1, this.energy + 0.45);
     }
 
-    start() {
+    start(fromZero = false) {
       this.init();
-      if (!this.bgm) {
-        this.bgm = new Audio(buildMusicBoxWavUrl());
-        this.bgm.loop = true;
-        this.bgm.volume = 0.88;
-        this.bgm.setAttribute('playsinline', '');
-        this.bgm.setAttribute('webkit-playsinline', '');
+      if (fromZero) {
+        try { this.bgm.currentTime = 0; } catch {}
       }
       this.isPlaying = true;
-      this.bgm.play().catch(() => {});
+      this.bgm.volume = 0.92;
+      const p = this.bgm.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // 微信 iOS 兜底：若首次触发被挂起，借助 WeixinJSBridgeReady 自动续播
+          document.addEventListener('WeixinJSBridgeReady', () => {
+            if (this.isPlaying) this.bgm.play().catch(() => {});
+          }, { once: true });
+        });
+      }
+    }
+
+    restartIfPlaying() {
+      if (!this.isPlaying) return;
+      this.start(true);
     }
 
     stop() {
       this.isPlaying = false;
-      if (this.bgm) this.bgm.pause();
+      this.bgm.pause();
     }
 
     tickEnergy() {
-      if (this.isPlaying && this.bgm && !this.bgm.paused) {
-        const beat = 0.18 + 0.14 * Math.sin(this.bgm.currentTime * (Math.PI / 0.58));
-        this.energy = Math.max(this.energy * 0.94, beat);
+      if (this.isPlaying && !this.bgm.paused) {
+        const beat = 0.20 + 0.16 * Math.sin(this.bgm.currentTime * 6.4);
+        this.energy = Math.max(this.energy * 0.93, beat);
       } else {
-        this.energy *= 0.93;
+        this.energy *= 0.92;
       }
       return this.energy;
     }
@@ -1480,7 +1355,7 @@
   function triggerUnwrapGift() {
     if (giftOpened) return;
     giftPromptEl?.classList.add('is-opened');
-    music.start();
+    music.start(true);
     btnAudio?.setAttribute('aria-pressed', 'true');
     music.playGiftUnwrapSound();
     playFullStorySequence();
@@ -1495,6 +1370,7 @@
   btnReplay?.addEventListener('click', () => {
     wakeTopControls();
     collapseHeldPhotos();
+    music.restartIfPlaying();
     music.playGiftUnwrapSound();
     playFullStorySequence(true);
   });
