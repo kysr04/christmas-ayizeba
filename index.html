@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#030306" />
+  <meta name="description" content="Merry Christmas · 致阿依则巴老师的专属冬日星河礼物" />
+  <meta property="og:title" content="Merry Christmas · TO: 阿依则巴老师" />
+  <meta property="og:description" content="轻触礼盒，为你开启一片专属圣诞星河。" />
+  <title>Merry Christmas · TO: 阿依则巴老师</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2305030a'/%3E%3Cpath d='M32 50C32 50 14 38 14 25a10 10 0 0 1 18-6 10 10 0 0 1 18 6c0 13-18 25-18 25z' fill='%23ff94c8'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css?v=20261225e" />
+</head>
+<body>
+  <!-- 全屏实时 3D WebGL 舞台：发光银白粉带礼盒 -> 蓬松白粉雪松 -> 亮粉螺旋丝带 -> 3D 粉色粒子爱心 -->
+  <canvas id="webgl-stage" aria-label="致阿依则巴老师的 3D 圣诞树互动画卷"></canvas>
+
+  <!-- 柔焦暗角与礼盒开启瞬时光晕 -->
+  <div class="cinema-vignette" aria-hidden="true"></div>
+  <div class="cinema-flash" id="cinema-flash" aria-hidden="true"></div>
+
+  <!-- 树上回忆照片挂饰层（后续加固定照片或试挂预览，随树 360° 旋转） -->
+  <div class="photo-layer" id="photo-layer" aria-label="挂在圣诞树上的照片"></div>
+  <input type="file" id="photo-input" accept="image/*" multiple hidden />
+
+  <!-- 点击粉白星花波纹层（固定 GPU 复用池） -->
+  <div class="fx-layer" id="fx-layer" aria-hidden="true"></div>
+
+  <!-- 拆礼引导（未开启前悬浮于超大 3D 粒子礼盒正下方，直接轻触礼盒或提示即刻开启转场） -->
+  <section class="gift-prompt" id="gift-prompt" aria-label="轻触礼盒开启转场">
+    <p class="prompt-to">TO: <span class="prompt-name" id="prompt-recipient">阿依则巴老师</span></p>
+    <button type="button" class="prompt-btn" id="btn-open-gift">
+      <span>轻触这个礼盒</span>
+    </button>
+  </section>
+
+  <!-- 右上角极简悬浮微控（重播开场 / 音乐开关，空闲 4s 自动柔淡隐入纯黑夜空） -->
+  <header class="top-controls" id="top-controls">
+    <button type="button" class="icon-btn" id="btn-replay" title="重播礼盒化树开场">
+      <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+        <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span class="sr-only">重播</span>
+    </button>
+    <button type="button" class="icon-btn" id="btn-audio" aria-pressed="true" title="开关圣诞配乐">
+      <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="sr-only">配乐</span>
+    </button>
+  </header>
+
+  <!-- 同屏逐字浮现的圣诞手写书信区（无代码干扰，树成后自动一笔一划温柔写出） -->
+  <aside class="blessing-stage" id="blessing-stage" aria-live="polite">
+    <h1 class="blessing-en" id="blessing-en">Merry Christmas</h1>
+    <p class="blessing-to" id="blessing-to" title="轻点可打开照片试挂与壁纸保存">
+      <span class="to-prefix">TO:</span>
+      <span class="to-name" id="blessing-recipient">阿依则巴老师</span>
+    </p>
+    <div class="blessing-lines" id="blessing-lines"></div>
+  </aside>
+
+  <!-- 制作人隐藏小工具（轻点「TO: 阿依则巴老师」可呼出试挂照片或导出纪念海报，默认彻底隐藏） -->
+  <div class="creator-drawer" id="creator-drawer" hidden>
+    <button type="button" class="drawer-btn" id="btn-add-photo">试挂照片</button>
+    <button type="button" class="drawer-btn" id="btn-save-poster">保存高清海报</button>
+  </div>
+
+  <!-- 照片放大检视柔化底幕 -->
+  <div class="photo-backdrop" id="photo-backdrop" hidden aria-hidden="true"></div>
+
+  <!-- 轻提示浮层 -->
+  <div class="stage-toast" id="stage-toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- WebGL 降级提示 -->
+  <div class="webgl-fallback" id="webgl-fallback" hidden>
+    当前浏览器暂未启用硬件加速，请使用微信内置浏览器、Safari 或 Chrome 打开这份圣诞礼物。
+  </div>
+
+  <script src="app.js?v=20261225e"></script>
+</body>
+</html>
