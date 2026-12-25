@@ -25,15 +25,21 @@
       '祝眉目舒展，顺问冬安。'
     ],
     /**
-     * 已内置 6 张专属回忆照片（高定 4:5 竖版拍立得，自动挂树转一圈后随圣诞树星爆舒展放大漂浮）
+     * 已内置 12 张专属回忆照片（氛围大片与鲜活抓拍奇偶交替编排，高定 4:5 竖版拍立得）
      */
     builtInPhotos: [
       { src: './photos/photo-1.jpg', caption: '' },
+      { src: './photos/photo-7.jpg', caption: '' },
       { src: './photos/photo-2.jpg', caption: '' },
+      { src: './photos/photo-11.jpg', caption: '' },
       { src: './photos/photo-3.jpg', caption: '' },
+      { src: './photos/photo-9.jpg', caption: '' },
       { src: './photos/photo-4.jpg', caption: '' },
+      { src: './photos/photo-8.jpg', caption: '' },
       { src: './photos/photo-5.jpg', caption: '' },
-      { src: './photos/photo-6.jpg', caption: '' }
+      { src: './photos/photo-10.jpg', caption: '' },
+      { src: './photos/photo-6.jpg', caption: '' },
+      { src: './photos/photo-12.jpg', caption: '' }
     ]
   };
 
@@ -369,8 +375,10 @@
   const BG_FRAG = `
     precision mediump float;
     varying vec2 vUv;
+    uniform float uTime;
     uniform float uTreeXNorm;
     uniform float uGlowStrength;
+    uniform float uExplodeGlow;
 
     void main() {
       vec2 uv = vUv;
@@ -380,12 +388,23 @@
       // 树底星尘散射在地面上的柔和玫瑰粉雾光晕
       vec2 dGift = vec2((uv.x - uTreeXNorm) * 1.4, (uv.y - 0.16) * 3.2);
       float floorHalo = exp(-dot(dGift, dGift) * 5.2);
-      col += vec3(0.32, 0.13, 0.22) * floorHalo * (0.24 + 0.52 * uGlowStrength);
+      col += vec3(0.32, 0.13, 0.22) * floorHalo * (0.24 + 0.52 * uGlowStrength) * (1.0 - 0.55 * uExplodeGlow);
 
       // 主体背后极克制的微弱冷紫粉空气感柔光
       vec2 dTree = vec2((uv.x - uTreeXNorm) * 1.65, (uv.y - 0.48) * 1.35);
       float treeAir = exp(-dot(dTree, dTree) * 3.6);
       col += vec3(0.12, 0.048, 0.09) * treeAir * (0.35 + uGlowStrength * 0.55);
+
+      // 星爆终章：纯黑夜空缓缓涌起两道流动玫瑰粉紫星云极光薄雾，托举漫天漂浮记忆照片
+      if (uExplodeGlow > 0.005) {
+        float wave1 = sin(uv.x * 3.4 + uTime * 0.24 + sin(uv.y * 2.2 - uTime * 0.16)) * 0.5 + 0.5;
+        float wave2 = cos(uv.x * 2.6 - uTime * 0.18 + uv.y * 3.1) * 0.5 + 0.5;
+        float band1 = exp(-pow((uv.y - (0.58 + 0.08 * sin(uv.x * 2.5 + uTime * 0.2))) * 3.2, 2.0));
+        float band2 = exp(-pow((uv.y - (0.34 + 0.06 * cos(uv.x * 3.0 - uTime * 0.15))) * 3.6, 2.0));
+        vec3 nebulaA = vec3(0.24, 0.075, 0.17) * band1 * (0.55 + 0.45 * wave1);
+        vec3 nebulaB = vec3(0.14, 0.055, 0.20) * band2 * (0.50 + 0.50 * wave2);
+        col += (nebulaA + nebulaB) * uExplodeGlow * 0.72;
+      }
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -409,6 +428,7 @@
     uniform float uFloorReveal;    // 地面同心星尘漩涡沉降展开 [0..1]
     uniform float uWriteProgress;  // 流光画笔自下而上一圈圈飘写圣诞树进度 [0..1]
     uniform float uHeartReveal;    // 树顶双流光勾勒 3D 粉色粒子爱心进度 [0..1]
+    uniform float uExplodeCharge;  // 星爆前 0.45s 向心蓄力收拢与炽亮 [0..1]
     uniform float uTreeExplode;    // 终章圣诞树星爆化作漫天流动粉白星海进度 [0..1]
     uniform float uPassMode;       // 0.0 = 体积阴影实体层，1.0 = 发光辉光层
     uniform float uExtraBokeh;
@@ -548,6 +568,14 @@
         float galaxyFade = isVolumePart ? (1.0 - 0.78 * scatterE) : (1.0 - 0.52 * scatterE);
         revealAlpha = mix(galaxyFade, 1.0, treeMorph);
 
+        // (D0) 星爆前 0.45s 电影级向心蓄力收拢：全树微缩蓄能并骤然炽亮，拉满一收一放的震撼反差
+        if (uExplodeCharge > 0.001 && uTreeExplode < 0.05) {
+          float ch = uExplodeCharge * uExplodeCharge;
+          vec3 coreC = vec3(0.0, 0.35, 0.0);
+          pos = coreC + (pos - coreC) * (1.0 - ch * 0.14);
+          wakeGlow = max(wakeGlow, ch * 1.05);
+        }
+
         // (D) 终章星爆：照片挂树转完一圈后，整棵圣诞树轰然绽放炸散成一片漫天旋转的粉白星云海！
         if (uTreeExplode > 0.001) {
           float exE = 1.0 - pow(1.0 - clamp(uTreeExplode, 0.0, 1.0), 2.5);
@@ -562,7 +590,7 @@
 
           pos = mix(pos, explodedPos, exE);
           float exBurst = sin(clamp(uTreeExplode * 1.45, 0.0, 1.0) * 3.14159);
-          wakeGlow = max(wakeGlow, exBurst * 1.45);
+          wakeGlow = max(wakeGlow, exBurst * 1.55);
           // 爆炸后散去深色体积内衬并柔化星海粒子，把前景略微放大的照片烘托得如电影画卷
           if (isVolumePart) {
             revealAlpha *= (1.0 - exE * 0.95);
@@ -1494,7 +1522,7 @@
   /* ========================================================================
    * 8. 回忆照片挂树系统（支持后续内置数组 + 试挂预览 + 虚化放大 + 3 秒自动归位）
    * ======================================================================== */
-  const PHOTO_MAX = 10;
+  const PHOTO_MAX = 12;
   const photoLayer = document.getElementById('photo-layer');
   const photoBackdrop = document.getElementById('photo-backdrop');
   const photoInput = document.getElementById('photo-input');
@@ -1503,16 +1531,17 @@
   let photoLastT = 0;
   let photoReturnTimer = 0;
 
-  const PHOTO_H = [0.24, 0.56, 0.36, 0.66, 0.28, 0.48, 0.62, 0.32, 0.52, 0.40];
-  // 圣诞树星爆后照片漂浮的错落高度（横屏与竖屏分别优化，100% 不挡祝福文字）
-  const FLOAT_Y_DESKTOP = [1.45, -0.78, 1.18, -0.95, 1.58, -0.58, 0.40, -0.15, 0.95, -0.45];
-  const FLOAT_Y_MOBILE  = [2.05, 0.18, 2.38, -0.48, 1.55, -0.28, 0.92, 0.55, 1.80, -0.10];
+  // 12 张照片 3 层错落挂树高度（下中上交错分布，饱满优雅不压树形）
+  const PHOTO_H = [0.22, 0.56, 0.38, 0.70, 0.28, 0.62, 0.44, 0.20, 0.52, 0.34, 0.66, 0.46];
+  // 星爆后「双环内外轨道 3D 记忆星环」高度（偶数走外环、奇数走内环，高低反相交错，100% 避开祝福文字）
+  const FLOAT_Y_DESKTOP = [1.55, -0.52, -0.95, 1.15, 1.62, -0.88, -0.68, 1.42, 1.25, -1.02, -0.42, 0.78];
+  const FLOAT_Y_MOBILE  = [2.15, 0.52, -0.25, 1.72, 2.38, -0.45, 0.15, 1.95, 1.38, -0.52, 0.88, 2.02];
 
   function calcPhotoAnchor(idx, total, baseAz) {
     const n = Math.max(1, total);
     const h = PHOTO_H[idx % PHOTO_H.length];
     const theta = baseAz + (idx / n) * Math.PI * 2;
-    const r = coneBaseRadius(h) * 1.05 + 0.16;
+    const r = coneBaseRadius(h) * 1.06 + 0.15;
     return {
       theta,
       h,
@@ -1736,9 +1765,9 @@
       const card = photoCards[i];
       const a = card.anchor;
 
-      // 9.8s 起照片伴着微光逐张自动挂上圣诞树，绝不打断前面的礼盒化树与绘心转场
-      const cardStart = 9.75 + i * 0.24;
-      const rawIntro = giftOpened ? clamp01((storyElapsed - cardStart) / 0.85) : 0;
+      // 9.7s 起 12 张照片按 0.16s 节奏伴着微光逐张挂上松枝，11.6s 内全员到位随树转满一圈
+      const cardStart = 9.65 + i * 0.16;
+      const rawIntro = giftOpened ? clamp01((storyElapsed - cardStart) / 0.78) : 0;
       const introA = rawIntro * rawIntro * (3.0 - 2.0 * rawIntro);
 
       if (introA < 0.008) {
@@ -1748,16 +1777,19 @@
         continue;
       }
 
-      // 圣诞树星爆后，每张照片随星爆气浪从树枝优雅向外舒展到 3D 失重星海画廊轨道
-      const floatR = isMobile ? 2.02 : 2.52;
+      // 圣诞树星爆后，12 张照片舒展为「双环内外轨道 3D 记忆星环」（偶数走外环、奇数走内环，纵深错落绝不拥挤）
+      const isOuterRing = (i % 2 === 0);
+      const floatR = isMobile
+        ? (isOuterRing ? 2.28 : 1.48)
+        : (isOuterRing ? 2.86 : 1.86);
       const floatY = isMobile
         ? FLOAT_Y_MOBILE[i % FLOAT_Y_MOBILE.length]
         : FLOAT_Y_DESKTOP[i % FLOAT_Y_DESKTOP.length];
-      // 星海态下照片伴随星云极温柔地公转与失重呼吸
-      const orbitTheta = a.theta + exEase * (0.28 + Math.sin(t * 0.28 + i) * 0.06);
+      const ringDrift = isOuterRing ? 0.28 : -0.18;
+      const orbitTheta = a.theta + exEase * (ringDrift + Math.sin(t * 0.25 + i) * 0.05);
       const targetFx = Math.cos(orbitTheta) * floatR;
       const targetFz = Math.sin(orbitTheta) * floatR;
-      const targetFy = floatY + Math.sin(t * 0.95 + i * 1.35) * 0.14 * exEase;
+      const targetFy = floatY + Math.sin(t * 0.92 + i * 1.25) * 0.14 * exEase;
 
       const wx = a.pos[0] + (targetFx - a.pos[0]) * exEase;
       const wy = a.pos[1] + (targetFy - a.pos[1]) * exEase;
@@ -1775,19 +1807,19 @@
       delta = Math.atan2(Math.sin(delta), Math.cos(delta));
       const front = Math.max(0, Math.min(1, (Math.cos(delta) + 0.5) / 1.5));
 
-      // 挂树态立体透视强；星海漂浮态背面更透亮、正面角度更舒展，方便无需点击就能清晰赏阅每一张
-      const treeOp = (0.64 + 0.36 * front) * introA;
-      const floatOp = (0.76 + 0.24 * front) * introA;
+      // 挂树态立体透视；星海漂浮态前景清透高亮、远景微淡形成柔和电影景深层次
+      const treeOp = (0.62 + 0.38 * front) * introA;
+      const floatOp = (0.58 + 0.42 * front) * introA;
       const op = treeOp + (floatOp - treeOp) * exEase;
 
-      const maxRY = 56 - 26 * exEase; // 挂树 ±56° -> 星海失重态收敛至 ±30° 保持清晰正视感
-      const rotY = Math.max(-maxRY, Math.min(maxRY, -delta * 57.2958 * (1.0 - 0.38 * exEase)));
+      const maxRY = 54 - 24 * exEase;
+      const rotY = Math.max(-maxRY, Math.min(maxRY, -delta * 57.2958 * (1.0 - 0.40 * exEase)));
 
       const depth = p2.depth;
       const popIn = 0.72 + 0.28 * introA;
-      const baseDepthScale = Math.max(0.56, Math.min(1.18, (isMobile ? 14.8 : 9.6) / depth));
-      // 星爆后照片平滑「稍微放大一点」（约 1.44x ~ 1.50x），清晰动人又不挡祝福语
-      const explodeBoost = 1.0 + exEase * (isMobile ? 0.44 : 0.48);
+      const baseDepthScale = Math.max(0.54, Math.min(1.16, (isMobile ? 14.8 : 9.6) / depth));
+      // 星爆后照片平滑「稍微放大一点」（约 1.46x ~ 1.50x），清晰动人又不挡祝福语
+      const explodeBoost = 1.0 + exEase * (isMobile ? 0.46 : 0.50);
       const scale = baseDepthScale * popIn * explodeBoost;
 
       const sway = card.tilt * (1.0 - 0.35 * exEase) + Math.sin(t * (1.35 - 0.35 * exEase) + i * 1.9) * (2.2 + 1.1 * exEase);
@@ -2087,8 +2119,10 @@
 
   const bgLoc = {
     aPos: gl.getAttribLocation(bgProg, 'aPos'),
+    uTime: gl.getUniformLocation(bgProg, 'uTime'),
     uTreeXNorm: gl.getUniformLocation(bgProg, 'uTreeXNorm'),
-    uGlowStrength: gl.getUniformLocation(bgProg, 'uGlowStrength')
+    uGlowStrength: gl.getUniformLocation(bgProg, 'uGlowStrength'),
+    uExplodeGlow: gl.getUniformLocation(bgProg, 'uExplodeGlow')
   };
 
   const treeLoc = {
@@ -2105,6 +2139,7 @@
     uFloorReveal: gl.getUniformLocation(treeProg, 'uFloorReveal'),
     uWriteProgress: gl.getUniformLocation(treeProg, 'uWriteProgress'),
     uHeartReveal: gl.getUniformLocation(treeProg, 'uHeartReveal'),
+    uExplodeCharge: gl.getUniformLocation(treeProg, 'uExplodeCharge'),
     uTreeExplode: gl.getUniformLocation(treeProg, 'uTreeExplode'),
     uPassMode: gl.getUniformLocation(treeProg, 'uPassMode'),
     uExtraBokeh: gl.getUniformLocation(treeProg, 'uExtraBokeh'),
@@ -2174,6 +2209,7 @@
     let floorReveal = 0;
     let writeProgress = 0;
     let heartReveal = 0;
+    let explodeCharge = 0;
     let treeExplode = 0;
 
     if (!giftOpened) {
@@ -2348,15 +2384,33 @@
         startBlessingWriteSequence(false);
       }
 
-      // (16.2s ~ 18.8s) 第六幕（电影终章高潮）：照片挂树优雅转完一整圈后，圣诞树轰然星爆化作漫天流动星海，照片舒展略微放大失重漂浮！
+      // (15.75s ~ 16.20s) 星爆前 0.45s 电影级向心蓄力收拢与全树炽亮
+      if (e >= 15.75 && e < 16.25) {
+        explodeCharge = clamp01((e - 15.75) / 0.45);
+      }
+
+      // (16.2s ~ 18.8s) 第六幕（电影终章高潮）：照片挂树优雅转完一整圈后，圣诞树轰然超新星爆炸化作漫天流动星海，12 张照片舒展略微放大失重漂浮！
       const exRaw = clamp01((e - 16.2) / 2.6);
       treeExplode = exRaw;
       if (!treeExplodeSparkled && e >= 16.2) {
         treeExplodeSparkled = true;
-        flashGlow(0.36);
-        burstSakuraStarbloom(0, 0.35, 0, 1.45);
-        burstSakuraStarbloom(-0.8, 1.4, 0.4, 0.95);
-        burstSakuraStarbloom(0.8, -0.8, -0.4, 0.95);
+        flashGlow(0.42);
+        // 中心超亮安娜变形眩光闪核 + 3 簇立体樱花粉白星花 + 90 颗径向超新星冲击波光环！
+        spawnDyn(0, 0.35, 0, 0, 0, 0, 1.0, 0.85, 0.95, -210.0, 0.075, 0.0);
+        for (let k = 0; k < 90; k++) {
+          const ang = (k / 90) * Math.PI * 2;
+          const spd = 4.2 + Math.random() * 1.4;
+          const tiltY = Math.sin(ang) * 0.9;
+          spawnDyn(
+            Math.cos(ang) * 0.25, 0.35, Math.sin(ang) * 0.25,
+            Math.cos(ang) * spd, tiltY + (Math.random() - 0.5) * 0.4, Math.sin(ang) * spd,
+            1.0, k % 2 === 0 ? 0.94 : 0.62, k % 2 === 0 ? 0.98 : 0.86,
+            4.2 + Math.random() * 3.6, 0.016, 0.04
+          );
+        }
+        burstSakuraStarbloom(0, 0.35, 0, 1.55);
+        burstSakuraStarbloom(-0.9, 1.5, 0.4, 1.0);
+        burstSakuraStarbloom(0.9, -0.8, -0.4, 1.0);
         music.playGiftUnwrapSound();
       }
     }
@@ -2438,12 +2492,14 @@
     const eyeZ = Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
     const view = makeLookAt([eyeX, eyeY, eyeZ], [0, cam.lookY, 0], [0, 1, 0]);
 
-    // Pass 1: 纯黑丝绒夜空与地面粉雾柔光底幕
+    // Pass 1: 纯黑丝绒夜空、地面粉雾柔光与星爆流动星云极光底幕
     gl.disable(gl.BLEND);
     gl.useProgram(bgProg);
     bindAttr(bufBg, bgLoc.aPos, 2);
+    gl.uniform1f(bgLoc.uTime, t);
     gl.uniform1f(bgLoc.uTreeXNorm, 0.5 + cam.ndcShiftX * 0.5);
     gl.uniform1f(bgLoc.uGlowStrength, giftOpened ? (0.35 + 0.65 * writeProgress) : 0.42);
+    gl.uniform1f(bgLoc.uExplodeGlow, treeExplode);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     // 绑定双形态顶点属性
@@ -2462,6 +2518,7 @@
     gl.uniform1f(treeLoc.uFloorReveal, floorReveal);
     gl.uniform1f(treeLoc.uWriteProgress, writeProgress);
     gl.uniform1f(treeLoc.uHeartReveal, heartReveal);
+    gl.uniform1f(treeLoc.uExplodeCharge, explodeCharge);
     gl.uniform1f(treeLoc.uTreeExplode, treeExplode);
     gl.uniform1f(treeLoc.uExtraBokeh, extraBokeh);
     gl.uniform1f(treeLoc.uAudioEnergy, energy);
